@@ -1,0 +1,8 @@
+flask
+gunicorn
+numpy
+opencv-python-headless
+scikit-learn
+joblib
+pillow
+torch --index-url https://download.pytorch.org/whl/cpu

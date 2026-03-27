@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MNIST 3모델 비교 (Flask)</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0e1117; color: #fafafa; min-height: 100vh; }
+
+    header { padding: 24px 32px; border-bottom: 1px solid #2a2d35; }
+    header h1 { font-size: 26px; }
+    header p { color: #888; margin-top: 4px; font-size: 14px; }
+
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid #2a2d35; padding: 0 32px; }
+    .tab { padding: 12px 24px; cursor: pointer; color: #888; border-bottom: 2px solid transparent; transition: all 0.2s; }
+    .tab:hover { color: #ccc; }
+    .tab.active { color: #fafafa; border-bottom-color: #ff4b4b; }
+    .tab-content { display: none; padding: 32px; max-width: 1200px; }
+    .tab-content.active { display: block; }
+
+    /* 버튼 */
+    .btn { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s; }
+    .btn-primary { background: #ff4b4b; color: white; }
+    .btn-primary:hover { background: #ff3333; }
+    .btn-secondary { background: #2a2d35; color: #ccc; }
+    .btn-secondary:hover { background: #3a3d45; }
+    .btn-group { display: flex; gap: 8px; }
+
+    /* 탭 1 레이아웃 */
+    .draw-layout { display: flex; gap: 32px; flex-wrap: wrap; }
+    .canvas-section { display: flex; flex-direction: column; gap: 12px; }
+    .canvas-section h3 { font-size: 16px; color: #aaa; }
+    #drawCanvas { border: 2px solid #333; border-radius: 8px; cursor: crosshair; }
+
+    /* 3모델 비교 카드 */
+    .models-row { display: flex; gap: 16px; flex: 1; min-width: 0; flex-wrap: wrap; }
+    .model-card { flex: 1; min-width: 220px; background: #161b22; border: 1px solid #2a2d35; border-radius: 12px; padding: 20px; }
+    .model-card.winner { border-color: #4ade80; box-shadow: 0 0 12px rgba(74,222,128,0.15); }
+    .model-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .model-name { font-size: 15px; font-weight: 700; }
+    .model-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #2a2d35; color: #888; }
+    .model-badge.rf { background: #1e3a2f; color: #4ade80; }
+    .model-badge.svm { background: #1e2d3a; color: #60a5fa; }
+    .model-badge.cnn { background: #3a1e2f; color: #f472b6; }
+    .model-prediction { font-size: 56px; font-weight: 700; text-align: center; padding: 8px; }
+    .model-confidence { text-align: center; font-size: 14px; color: #888; margin-bottom: 12px; }
+    .model-confidence span { font-weight: 600; }
+    .conf-high { color: #4ade80; }
+    .conf-mid { color: #facc15; }
+    .conf-low { color: #ff4b4b; }
+
+    /* 미니 확률 바 */
+    .mini-probs { display: flex; flex-direction: column; gap: 3px; }
+    .mini-prob-row { display: flex; align-items: center; gap: 4px; font-size: 11px; }
+    .mini-prob-label { width: 14px; text-align: right; color: #666; }
+    .mini-prob-bg { flex: 1; height: 12px; background: #1a1d25; border-radius: 3px; overflow: hidden; }
+    .mini-prob-bar { height: 100%; border-radius: 3px; transition: width 0.3s; }
+    .mini-prob-bar.rf { background: #4ade80; }
+    .mini-prob-bar.svm { background: #60a5fa; }
+    .mini-prob-bar.cnn { background: #f472b6; }
+    .mini-prob-val { width: 36px; text-align: right; color: #555; }
+
+    /* 전처리 이미지 */
+    .preprocessed { margin-top: 16px; text-align: center; }
+    .preprocessed img { width: 80px; border: 1px solid #333; border-radius: 4px; image-rendering: pixelated; }
+    .preprocessed p { color: #555; font-size: 11px; margin-top: 2px; }
+
+    /* 탭 2: 폰트 */
+    .font-controls { margin-bottom: 24px; }
+    .font-checkboxes { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+    .font-checkboxes label { display: flex; align-items: center; gap: 6px; color: #ccc; cursor: pointer; padding: 6px 12px; background: #161b22; border: 1px solid #2a2d35; border-radius: 6px; font-size: 13px; }
+    .font-checkboxes input:checked + span { color: #4ade80; }
+
+    /* 폰트 결과 테이블 */
+    .font-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    .font-table th, .font-table td { padding: 10px 12px; text-align: center; border-bottom: 1px solid #2a2d35; font-size: 13px; }
+    .font-table th { color: #888; font-weight: 600; background: #161b22; position: sticky; top: 0; }
+    .font-table td.font-name { text-align: left; font-weight: 600; color: #ccc; }
+    .acc-high { color: #4ade80; font-weight: 700; }
+    .acc-mid { color: #facc15; font-weight: 700; }
+    .acc-low { color: #ff4b4b; font-weight: 700; }
+
+    /* 폰트 상세 */
+    .font-detail { margin-top: 24px; }
+    .font-detail h4 { color: #ccc; margin-bottom: 12px; }
+    .digit-compare-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .digit-compare-row .label { width: 60px; font-size: 12px; color: #888; line-height: 56px; }
+    .digit-cell { text-align: center; width: 56px; }
+    .digit-cell img { width: 48px; height: 48px; image-rendering: pixelated; }
+    .digit-cell .pred { font-size: 10px; }
+    .digit-cell .pred.ok { color: #4ade80; }
+    .digit-cell .pred.fail { color: #ff4b4b; }
+
+    .loading { display: none; text-align: center; padding: 40px; color: #888; }
+    .loading.show { display: block; }
+    .spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #333; border-top-color: #ff4b4b; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .empty-state { text-align: center; padding: 48px; color: #555; }
+
+    .winner-tag { font-size: 10px; background: #4ade80; color: #000; padding: 1px 6px; border-radius: 8px; font-weight: 700; margin-left: 6px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🧠 MNIST 3모델 비교 <small style="color:#555; font-size:14px;">RandomForest · SVM · CNN</small></h1>
+  <p>동일한 입력에 대해 3개 모델의 예측 결과를 나란히 비교합니다</p>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-tab="draw">✏️ 손글씨 인식</div>
+  <div class="tab" data-tab="font">🔤 폰트별 인식률</div>
+</div>
+
+<!-- 탭 1 -->
+<div id="tab-draw" class="tab-content active">
+  <div class="draw-layout">
+    <div class="canvas-section">
+      <h3>여기에 숫자를 그려주세요</h3>
+      <canvas id="drawCanvas" width="280" height="280"></canvas>
+      <div class="btn-group">
+        <button class="btn btn-primary" onclick="submitDrawing()">인식하기</button>
+        <button class="btn btn-secondary" onclick="clearCanvas()">지우기</button>
+      </div>
+      <div class="preprocessed" id="prepImg" style="display:none;">
+        <img id="prepImgSrc" alt="전처리">
+        <p>28×28 전처리 이미지</p>
+      </div>
+    </div>
+
+    <div class="models-row" id="modelsRow">
+      <div class="empty-state" style="flex:1;">숫자를 그리고 "인식하기"를 클릭하세요.</div>
+    </div>
+  </div>
+</div>
+
+<!-- 탭 2 -->
+<div id="tab-font" class="tab-content">
+  <div class="font-controls">
+    <h3 style="color:#ccc; margin-bottom:8px;">테스트할 폰트 선택</h3>
+    <div class="font-checkboxes" id="fontCheckboxes">
+      {% for font in fonts %}
+      <label><input type="checkbox" value="{{ font }}" {{ 'checked' if loop.index <= 4 else '' }}><span>{{ font }}</span></label>
+      {% endfor %}
+    </div>
+    <button class="btn btn-primary" onclick="runFontTest()">🚀 인식률 테스트 실행</button>
+  </div>
+  <div class="loading" id="fontLoading"><div class="spinner"></div><p style="margin-top:12px;">폰트 테스트 중...</p></div>
+  <div id="fontResults"></div>
+</div>
+
+<script>
+const MODEL_COLORS = { 'RandomForest': 'rf', 'SVM': 'svm', 'CNN': 'cnn' };
+const MODEL_ACCS = {{ model_accs | tojson }};
+
+// 탭
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// 캔버스
+const canvas = document.getElementById('drawCanvas');
+const ctx = canvas.getContext('2d');
+let drawing = false;
+ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 280, 280);
+ctx.strokeStyle = '#fff'; ctx.lineWidth = 18; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+canvas.addEventListener('mousedown', e => { drawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); });
+canvas.addEventListener('mousemove', e => { if (!drawing) return; ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke(); });
+canvas.addEventListener('mouseup', () => drawing = false);
+canvas.addEventListener('mouseleave', () => drawing = false);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); drawing = true; const r = canvas.getBoundingClientRect(); const t = e.touches[0]; ctx.beginPath(); ctx.moveTo(t.clientX-r.left, t.clientY-r.top); });
+canvas.addEventListener('touchmove', e => { e.preventDefault(); if (!drawing) return; const r = canvas.getBoundingClientRect(); const t = e.touches[0]; ctx.lineTo(t.clientX-r.left, t.clientY-r.top); ctx.stroke(); });
+canvas.addEventListener('touchend', () => drawing = false);
+
+function clearCanvas() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 280, 280);
+  document.getElementById('modelsRow').innerHTML = '<div class="empty-state" style="flex:1;">숫자를 그리고 "인식하기"를 클릭하세요.</div>';
+  document.getElementById('prepImg').style.display = 'none';
+}
+
+// 예측
+async function submitDrawing() {
+  const imageData = canvas.toDataURL('image/png');
+  document.getElementById('modelsRow').innerHTML = '<div class="loading show" style="flex:1;"><div class="spinner"></div><p style="margin-top:12px;">3개 모델 분석 중...</p></div>';
+
+  try {
+    const res = await fetch('/predict', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({image: imageData}) });
+    const data = await res.json();
+    if (data.error) { document.getElementById('modelsRow').innerHTML = `<div class="empty-state" style="flex:1;">${data.error}</div>`; return; }
+    renderModels(data);
+  } catch (err) {
+    document.getElementById('modelsRow').innerHTML = `<div class="empty-state" style="flex:1;">오류: ${err.message}</div>`;
+  }
+}
+
+function confClass(val) { return val >= 80 ? 'conf-high' : val >= 50 ? 'conf-mid' : 'conf-low'; }
+function accClass(val) { return val >= 80 ? 'acc-high' : val >= 50 ? 'acc-mid' : 'acc-low'; }
+
+function renderModels(data) {
+  // 전처리 이미지
+  document.getElementById('prepImg').style.display = 'block';
+  document.getElementById('prepImgSrc').src = 'data:image/png;base64,' + data.preprocessed;
+
+  // 가장 높은 신뢰도 모델 찾기
+  let maxConf = -1, winner = '';
+  for (const [name, r] of Object.entries(data.models)) {
+    if (r.confidence > maxConf) { maxConf = r.confidence; winner = name; }
+  }
+
+  let html = '';
+  for (const [name, r] of Object.entries(data.models)) {
+    const cls = MODEL_COLORS[name] || 'rf';
+    const isWinner = name === winner;
+
+    let bars = '';
+    for (let i = 0; i < 10; i++) {
+      const v = r.probabilities[i];
+      bars += `<div class="mini-prob-row">
+        <span class="mini-prob-label">${i}</span>
+        <div class="mini-prob-bg"><div class="mini-prob-bar ${cls}" style="width:${v}%"></div></div>
+        <span class="mini-prob-val">${v.toFixed(1)}</span>
+      </div>`;
+    }
+
+    html += `
+      <div class="model-card${isWinner ? ' winner' : ''}">
+        <div class="model-header">
+          <span class="model-name">${name}${isWinner ? '<span class="winner-tag">BEST</span>' : ''}</span>
+          <span class="model-badge ${cls}">${MODEL_ACCS[name] || ''}</span>
+        </div>
+        <div class="model-prediction">${r.prediction}</div>
+        <div class="model-confidence">신뢰도: <span class="${confClass(r.confidence)}">${r.confidence.toFixed(1)}%</span></div>
+        <div class="mini-probs">${bars}</div>
+      </div>`;
+  }
+  document.getElementById('modelsRow').innerHTML = html;
+}
+
+// 폰트 테스트
+async function runFontTest() {
+  const fonts = Array.from(document.querySelectorAll('#fontCheckboxes input:checked')).map(cb => cb.value);
+  if (!fonts.length) { alert('폰트를 하나 이상 선택하세요.'); return; }
+
+  document.getElementById('fontLoading').classList.add('show');
+  document.getElementById('fontResults').innerHTML = '';
+
+  try {
+    const res = await fetch('/font-test', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({fonts}) });
+    const data = await res.json();
+    renderFontResults(data.results, data.model_names);
+  } catch (err) {
+    document.getElementById('fontResults').innerHTML = `<div class="empty-state">오류: ${err.message}</div>`;
+  } finally {
+    document.getElementById('fontLoading').classList.remove('show');
+  }
+}
+
+function renderFontResults(results, modelNames) {
+  // 요약 테이블
+  let thead = '<tr><th>폰트</th>';
+  for (const m of modelNames) thead += `<th>${m}</th>`;
+  thead += '</tr>';
+
+  let tbody = '';
+  for (const [fontName, modelResults] of Object.entries(results)) {
+    tbody += `<tr><td class="font-name">${fontName}</td>`;
+    for (const m of modelNames) {
+      const acc = modelResults[m]?.accuracy || 0;
+      tbody += `<td class="${accClass(acc)}">${acc}%</td>`;
+    }
+    tbody += '</tr>';
+  }
+
+  // 상세 결과
+  let detail = '';
+  for (const [fontName, modelResults] of Object.entries(results)) {
+    detail += `<div class="font-detail"><h4>${fontName}</h4>`;
+
+    for (const m of modelNames) {
+      const d = modelResults[m];
+      if (!d) continue;
+      const cls = MODEL_COLORS[m] || 'rf';
+      detail += `<div class="digit-compare-row"><div class="label">${m}<br>${d.accuracy}%</div>`;
+      for (const dig of d.digits) {
+        const ok = dig.correct;
+        detail += `<div class="digit-cell">
+          <img src="data:image/png;base64,${dig.image}">
+          <div class="pred ${ok ? 'ok' : 'fail'}">${ok ? '✅' : '❌'}${dig.prediction}</div>
+        </div>`;
+      }
+      detail += '</div>';
+    }
+    detail += '</div>';
+  }
+
+  document.getElementById('fontResults').innerHTML = `
+    <table class="font-table"><thead>${thead}</thead><tbody>${tbody}</tbody></table>
+    ${detail}`;
+}
+</script>
+</body>
+</html>
